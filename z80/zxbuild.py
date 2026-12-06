@@ -122,19 +122,20 @@ class TooBig(SystemExit):
     """a program, its slots and its input don't fit under the UDGs (a SystemExit, as it always was, for bly)"""
 
 
-def build(src, text=b'', markers=True, unchecked=False, more=(), inline=True, terse=False):
-    """the tape, and what's where. more: further inputs, each run in turn after the first. A program that doesn't
-    fit with its one-return functions worked out in place is built again with them called (info['inline'] says
-    which); only if it doesn't fit either way is it too big"""
+def build(src, text=b'', markers=True, unchecked=False, more=(), inline=True, terse=False, arena=0):
+    """the tape, and what's where. more: further inputs, each run in turn after the first. arena: the bytes the
+    program needs in its arena while it runs, which the build can't know (0: ARENA_MIN); the input moves down into
+    contended RAM to leave them. A program that doesn't fit with its one-return functions worked out in place is
+    built again with them called (info['inline'] says which); only if it doesn't fit either way is it too big"""
     if inline:
         try:
-            return build_one(src, text, markers, unchecked, more, True, terse)
+            return build_one(src, text, markers, unchecked, more, True, terse, arena)
         except TooBig:
             pass
-    return build_one(src, text, markers, unchecked, more, False, terse)
+    return build_one(src, text, markers, unchecked, more, False, terse, arena)
 
 
-def build_one(src, text, markers, unchecked, more, inline, terse=False):
+def build_one(src, text, markers, unchecked, more, inline, terse=False, arena=0):
     asm1 = z80gen.compile_program(src, 'zx48', org=0x8000, bss_at=0, markers=markers, unchecked=unchecked,
                                   inline=inline, terse=terse) + '\nbly_input_at equ 8000h\n'
     code1, sym1 = assemble(asm1)
@@ -143,15 +144,17 @@ def build_one(src, text, markers, unchecked, more, inline, terse=False):
     org = (FRAMES_TOP if 'zxr_isr' in sym1 else TOP) - size     # frame do ... end's table and vector: zxframes.asm
     bss_at = org - bss
     # the input goes at 8000h when it fits up there; otherwise lower, into contended RAM, which a text read once in
-    # order minds least (DESIGN.md section 6). The arena keeps at least ARENA_MIN between it and the stack.
+    # order minds least (DESIGN.md section 6). The arena keeps at least ARENA_MIN between it and the stack, or the
+    # arena asked for (--arena), which moves the input down as far as LOWEST to leave it.
     input_at = INPUT
     room = lambda t: len(t) + 4 * (t.count(b'\n') + 1)    # the text and its line table: a str (4 bytes) a line
     big = max([text] + list(more), key=room)              # every input goes to the same place: room for the largest
-    need = ARENA_MIN + 4 * (big.count(b'\n') + 1)
+    need = max(ARENA_MIN, arena) + 4 * (big.count(b'\n') + 1)
     if input_at + 2 + len(big) > bss_at - STACKROOM - need:
         input_at = bss_at - STACKROOM - need - 2 - len(big)
     if input_at < LOWEST:
-        raise TooBig(f'too big for a 48K: code {size}, slots {bss}, input {len(text)}, stack {STACKROOM}')
+        raise TooBig(f'too big for a 48K: code {size}, slots {bss}, input {len(text)}, stack {STACKROOM}' +
+                     (f', arena {arena}' if arena > ARENA_MIN else ''))
     code, sym = assemble(z80gen.compile_program(src, 'zx48', org=org, bss_at=bss_at, markers=markers,
                                                 unchecked=unchecked, inline=inline, terse=terse) +
                          f'\nbly_input_at equ {input_at}\n')
@@ -184,6 +187,9 @@ def main(argv):
     ap.add_argument('--unchecked', action='store_true',
                     help='8- and 16-bit indexes go unchecked: only for a program already proven with them checked')
     ap.add_argument('--terse', action='store_true', help='every failure stops the program at once with no words (48K: C Nonsense in BASIC; CP/M: ?)')
+    ap.add_argument('--arena', type=int, default=0, metavar='BYTES',
+                    help='leave at least BYTES for the arena (lists, grids, maps...), moving the input down below '
+                         '8000h, into contended RAM, as far as 6000h, to make room: for a program that says arena full')
     a = ap.parse_args(argv)
     try:
         src = open(a.program).read()
@@ -193,7 +199,7 @@ def main(argv):
         sys.exit(f'zxbuild.py: {err.filename}: {err.strerror}')
     try:
         tap, info = build(src, texts[0] if texts else b'', markers=not a.plain, unchecked=a.unchecked,
-                          more=texts[1:], terse=a.terse)
+                          more=texts[1:], terse=a.terse, arena=a.arena)
     except z80gen.B.BarleyError as err:
         print(err)                                     # the checker's words, as the interpreter prints them
         sys.exit(1)
