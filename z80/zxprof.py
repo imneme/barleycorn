@@ -22,13 +22,16 @@ ap.add_argument('--from', dest='start', type=float, default=20, metavar='SECONDS
                 help='start sampling this far into the run (default 20)')
 ap.add_argument('--secs', type=float, default=30, metavar='SECONDS', help='sample for this long (default 30)')
 ap.add_argument('--top', type=int, default=30, metavar='N', help='show the N biggest shares (default 30)')
+ap.add_argument('--arena', type=int, default=0, metavar='BYTES',
+                help='leave at least BYTES for the arena, as bly tap and zx take it: the input moves down below 8000h, '
+                'into contended RAM, as far as 6000h, so the build is laid out as that tape is')
 a = ap.parse_args()
 try:
     src, text = open(a.prog).read(), open(a.input, 'rb').read() if a.input else b''
     z80gen.B.EMBED_DIR = os.path.dirname(os.path.abspath(a.prog))           # embed's files are beside it
 except OSError as err:
     sys.exit(f'zxprof.py: {err.filename}: {err.strerror}')
-tap, info = zxbuild.build(src, text)
+tap, info = zxbuild.build(src, text, arena=a.arena)
 org, bss_at, input_at = info['org'], info['org'] - info['slots'], info['input_at']
 asm = z80gen.compile_program(src, 'zx48', org=org, bss_at=bss_at, inline=info['inline']) + \
     f'\nbly_input_at equ {input_at}\n'

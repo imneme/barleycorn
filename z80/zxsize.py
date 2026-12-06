@@ -8,6 +8,9 @@ import z80gen, zxbuild
 ap = argparse.ArgumentParser(prog='zxsize.py', description=__doc__)
 ap.add_argument('program', metavar='PROGRAM.bly', help='the program')
 ap.add_argument('input', metavar='INPUT', nargs='?', help='its input (it decides where the arena starts)')
+ap.add_argument('--arena', type=int, default=0, metavar='BYTES',
+                help='leave at least BYTES for the arena, as bly tap and zx take it: the input moves down below 8000h, '
+                'into contended RAM, as far as 6000h, so the build is laid out as that tape is')
 a = ap.parse_args()
 try:
     src, text = open(a.program).read(), open(a.input, 'rb').read() if a.input else b''
@@ -15,7 +18,7 @@ except OSError as err:
     sys.exit(f'zxsize.py: {err.filename}: {err.strerror}')
 z80gen.B.EMBED_DIR = os.path.dirname(os.path.abspath(a.program))       # embed's files are beside it
 try:
-    tap, info = zxbuild.build(src, text)
+    tap, info = zxbuild.build(src, text, arena=a.arena)
 except z80gen.B.BarleyError as err:
     sys.exit(str(err))                                  # the checker's words, as bly prints them
 except (z80gen.GenError, ValueError) as err:

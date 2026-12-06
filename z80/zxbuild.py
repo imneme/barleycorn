@@ -2,8 +2,8 @@
 """Build a Barley program into a Spectrum tape: a BASIC loader, the input, the
 code. Code lives high.
 
-The loader starts at line 20: CLEAR 32767: LOAD "" CODE: LOAD "" CODE: GO TO
-10. Line 10 puts the colours back as a 48K starts them (POKEs of ATTR_P 56,
+The loader starts at line 20: CLEAR (one below the input: 32767 when it's at
+8000h, lower when it has moved down): LOAD "" CODE: LOAD "" CODE: GO TO 10. Line 10 puts the colours back as a 48K starts them (POKEs of ATTR_P 56,
 MASK_P 0 and P_FLAG 0, read from a fresh 48K, and BORDER 7: INK and the like
 would print their codes, which the transcript would see), then CLS, which
 takes the loader's own words away, so a program starts on a clear screen as
