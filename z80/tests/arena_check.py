@@ -37,15 +37,20 @@ def main():
         open(os.path.join(d, 'p.bly'), 'w').write(PROG)
         open(os.path.join(d, 'in.txt'), 'wb').write(TEXT)
         _, plain = zxbuild.build(PROG, TEXT)
-        tap0, _ = zxbuild.build(PROG, TEXT)
         tap1, asked = zxbuild.build(PROG, TEXT, arena=13000)
-        tapz, _ = zxbuild.build(PROG, TEXT, arena=0)
+        # an input big enough that the least arena alone pushes it below 8000h: there, asking for nothing (or
+        # for less than ARENA_MIN) must still leave ARENA_MIN, so the tape must be the default's, byte for byte
+        big = TEXT[:-1] + b'x' * (plain['arena'] - zxbuild.ARENA_MIN // 2) + b'\n'
+        tapd, deflt = zxbuild.build(PROG, big)
+        tapz, _ = zxbuild.build(PROG, big, arena=0)
+        tapl, _ = zxbuild.build(PROG, big, arena=zxbuild.ARENA_MIN - 100)
         checks = [
             ('without --arena the input sits at 8000h and the arena is too small for 6,000 words',
              plain['input_at'] == 0x8000 and plain['arena'] < 12000),
             ('--arena 13000 moves the input below 8000h and leaves at least 13,000 bytes',
              asked['input_at'] < 0x8000 and asked['arena'] >= 13000 and asked['input_at'] >= zxbuild.LOWEST),
-            ('--arena 0 builds the same tape as no --arena, byte for byte', tapz == tap0),
+            ('with an input the least arena pushes below 8000h, --arena 0 and --arena below ARENA_MIN build the '
+             'default tape, byte for byte', deflt['input_at'] < 0x8000 and tapz == tapd and tapl == tapd),
         ]
         try:
             zxbuild.build(PROG, TEXT, arena=40000)
