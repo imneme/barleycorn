@@ -45,6 +45,8 @@ import paths                                           # noqa: E402
 
 SJASM = paths.SJASMPLUS
 TOP = 0xFF58                                           # the UDGs start here, and stay
+WINDOW = 0xC000                                        # a program with banked arrays ends here: above is a 128's
+                                                       # window onto its banks (bank.asm)
 FRAMES_TOP = 0xFDFD                                    # with a frame: its vector's jump, then its table to FF00h
 INPUT = 0x8000
 STACKROOM = 1024
@@ -142,7 +144,10 @@ def build_one(src, text, markers, unchecked, more, inline, terse=False, arena=0)
     code1, sym1 = assemble(asm1)
     size = sym1['bly_code_end'] - 0x8000
     bss = sym1['bly_bss_end'] - sym1['bly_bss']
-    org = (FRAMES_TOP if 'zxr_isr' in sym1 else TOP) - size     # frame do ... end's table and vector: zxframes.asm
+    if 'bly_bank_init' in sym1 and 'zxr_isr' in sym1:
+        raise TooBig("banked arrays and frame do don't go together yet: frame's table is at the top of memory, "
+                     "in the window the banks are paged into")
+    org = (WINDOW if 'bly_bank_init' in sym1 else FRAMES_TOP if 'zxr_isr' in sym1 else TOP) - size
     bss_at = org - bss
     # the input goes at 8000h when it fits up there; otherwise lower, into contended RAM, which a text read once in
     # order minds least (DESIGN.md section 6). The arena keeps at least ARENA_MIN between it and the stack, or the

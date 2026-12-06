@@ -153,6 +153,17 @@ bly_exit:
         im 1                        ; IM 1, interrupts on: as BASIC needs them, even from a failure inside frame's
         ei                          ; interrupt (zxframes.asm)
         ld sp,(bly_basic_sp)
+    IFDEF BLY_BANKED                ; banked arrays (bank.asm): the bank BASIC had in the window, and its UDGs
+        ld a,(bly_bank_home)
+        cp 0FFh
+        jr z,.home                  ; failed before bly_bank_init: nothing to put back
+        ld (5B5Ch),a
+        ld bc,7FFDh
+        out (c),a
+        ld hl,(bly_bank_udg_home)
+        ld (5C7Bh),hl
+.home:
+    ENDIF
         ld a,(zxp_failed)
         or a
         ret z                       ; 0 OK

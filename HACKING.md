@@ -262,6 +262,17 @@ spectrum-minilib (`zxask.asm`).
   beside a 20K input says arena full on the 48K; with it, it runs; more
   than a 48K has is too big; and `--arena 0` is the old tape, byte for
   byte.
+- **Banked arrays** (`z80/tests/banked_check.py`, in the zx stage, and
+  the suite): a program whose banked arrays fill all 64K runs on
+  omse-ai's Spectrum 128, from Tape Loader, after junk has been put in
+  its banks, and must print what the interpreter prints, end with 0 OK
+  and leave the UDGs where BASIC keeps them. The same tape on a 48K says
+  `banked arrays need a 128`. Its code must end at C000h, the window;
+  64K and a byte is too big; `frame do` with banked arrays is refused;
+  and six mutants of `bank.asm` and `bly_exit` are caught. The suite's
+  zx stage runs a test whose program declares a banked array on a 128
+  (`zxrun.py --128`, which reads BASIC's report from ERR_NR, since the
+  128's screen isn't the 48K's to read).
 - **Unchecked** (`z80/tests/unchecked_check.py`, in the cpm stage):
   `--unchecked` (`bly tap`, `zx`, `cpm`) leaves the Z80's 8- and 16-bit
   indexes unchecked. A program whose indexes are good prints the same in

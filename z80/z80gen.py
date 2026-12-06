@@ -607,6 +607,15 @@ class Gen:
         out.append('        org 100h' if self.target == 'cpm' else f'        org {getattr(self, "org", 0x8000)}')
         out.append('        jp bly_start')
         out.append('bly_program:')
+        if self.banked:                                     # a 128's banks first: the check, the UDGs, zeroes
+            first = min(v[2] for v in self.banked.values())
+            out.append(f'        ld hl,{first}')
+            out.append('        ld (bly_line),hl')
+            out.append('        call bly_bank_init')
+            self.calls.add('bly_bank_init')
+            out.insert(0, '        DEFINE BLY_BANKED')      # plat_zx.asm's bly_exit puts the bank back (IFDEF
+                                                            # sees DEFINEs, not labels)
+            self.equs.append(f'bly_bank_count equ {(self.banked_bytes + 16383) // 16384}')
         if len(B.FILES) > 1:                            # included files: their names, for a failure's line to say
             out.append('        ld hl,bly_file_names')
             out.append('        ld (bly_files),hl')
@@ -729,14 +738,26 @@ class Gen:
 
     def globals_names(self):
         if not hasattr(self, '_gnames'):
-            self._gnames = {}
-            off = 0
+            self._gnames, self.banked = {}, {}
+            off = boff = 0
             for d in self.ck.decls:
-                if d.k == 'var':
+                if d.k == 'var' and getattr(d, 'banked', False) and self.target == 'zx48':
+                    es = size(d.ty.args[0])                 # one 64K space, behind the window (bank.asm)
+                    boff += boff % es
+                    self.banked[d.name] = (boff, es, d.line)
+                    boff += es * d.ty.n
+                elif d.k == 'var':
                     self._gnames[d.name] = f'gs+{off}'
                     off += max(size(d.ty), 1)
+            if boff > 65536:
+                raise GenError(f'banked arrays hold 64K on a 128 (banks 1, 3, 4 and 6): these need {boff} bytes')
+            self.banked_bytes = boff
             self.gsize = max(self.gsize, off)
         return self._gnames
+
+    def is_banked(self, e):
+        """a banked array's name, on the 48K (a 128): its elements are behind the window, not in the slots"""
+        return e.k == 'name' and getattr(e, 'var', None) is not None and e.name in self.banked
 
     # -- statements ------------------------------------------------------------------------------------------------
     def block(self, stmts):
@@ -1833,6 +1854,8 @@ class Gen:
         if e.k == 'name' and e.var.const:
             lab = self.const_array(e.name, e.var)
             return ('imm_addr', lab), Op('imm', len(e.var.cval), B.WORD)
+        if self.is_banked(e):                               # only its length: the checker allows nothing else
+            return ('banked', e.name), Op('imm', e.var.ty.n, B.WORD)
         a = self.var_addr(e)
         if e.var.ty.n is not None:
             return ('imm_addr', a), Op('imm', e.var.ty.n, B.WORD)
@@ -1846,6 +1869,15 @@ class Gen:
         """HL = the address of array element i, checked"""
         base, n = self.array_base(e.obj)
         es = size(e.obj.ty.args[0])
+        if base[0] == 'banked':                             # checked as any array's index, then the window
+            if not self.index_unchecked(i):
+                self.load_bc(n)
+            self.check_index(i, True, line)                 # DE = i
+            off = self.banked[base[1]][0]
+            self.emit(f'ld hl,{off}')
+            self.emit(f'ld b,{1 if es == 2 else 0}')
+            self.call('bly_bank_at')
+            return
         if es > 1 and es & (es - 1) == 0:                   # i * es in HL, then the base added from DE (Speccy-Zone,
             if self.index_unchecked(i):                     # 18 Nov 2026: no push and pop; DE = the base after, as
                 self.load_hl(i)                             # elem_addr leaves it)
@@ -3304,6 +3336,8 @@ def compile_program(src, target='cpm', org=None, bss_at=None, markers=True, unch
         return asm
     slots, zeroed = list(g.slot_log), []
     for d in ck.decls:
+        if d.k == 'var' and d.name in g.banked:             # behind the window: no slot
+            continue
         if d.k == 'var':
             slots.append((g.globals_names()[d.name], max(size(d.ty), 1)))
             if d.e is None:                             # it relies on the slots starting at zero

@@ -15,6 +15,12 @@ inkey()), and a few frames pass before the next. When the keys run out and the
 program is waiting in ask(), it presses cursor down, which stops it, as the end
 of the keys does in the interpreter and C.
 
+With --128 it runs on a Spectrum 128 instead, from its Tape Loader, in 128
+BASIC (a program with banked arrays needs one: 48 BASIC locks the paging).
+There are no --keys there yet; the run is over when the tape has been read and
+128 BASIC's editor has the machine back, and BASIC's report is read from
+ERR_NR, as the 128's screen isn't the 48K's to read.
+
 A program that ends well leaves BASIC saying 0 OK, and the exit status is 0;
 one that fails leaves it saying 9 STOP statement, and the exit status is 1, as
 the interpreter's is. Any other report is the ROM's own error: it's printed,
@@ -38,14 +44,31 @@ ap.add_argument('--scr', metavar='OUT.scr', help="save the 48K's screen at the e
 ap.add_argument('--minutes', type=float, default=10, metavar='N',
                 help='give up after N minutes of Spectrum time (default 10)')
 ap.add_argument('--keys', metavar='FILE', help='type these keys as the program runs (see above)')
+ap.add_argument('--128', dest='m128', action='store_true',
+                help='a Spectrum 128, from Tape Loader in 128 BASIC (banked arrays need one); no --keys')
 ap.add_argument('--wait-ask', action='store_true',
                 help="the program reads keys only through ask(): each key waits for its question, however long")
 a = ap.parse_args()
 if not os.path.exists(a.tap):
     sys.exit(f'zxrun.py: {a.tap}: no such file')
+if a.m128 and a.keys:
+    sys.exit('zxrun.py: --keys is for the 48K')
 minutes = a.minutes
-zx = Speccy()
-zx.wait_ready()
+zx = Speccy(model=128) if a.m128 else Speccy()
+if not a.m128:
+    zx.wait_ready()
+ERR_NR = 0x5C3A                                         # BASIC's report, less one
+
+
+def done128():
+    """the 128's editor ROM (ROM 0) in for a whole second: a Barleycorn program runs with the 48 BASIC ROM in, so
+    that long in ROM 0 is 128 BASIC's editor with the machine back (it waits in more than one place, so no one
+    address will do; and the tape needn't be all read: a chunked tape's END block leaves its empty data block)"""
+    for _ in range(50):
+        zx.run(1)
+        if zx.lib.zx_paging(zx.z) & 0x10:
+            return False
+    return True
 WAIT_KEY1, FLAGX = 0x15DE, 0x5C71                       # the editor's key wait; FLAGX bit 5: INPUT mode
 
 
@@ -84,7 +107,12 @@ def type_key(ch):
     return True
 
 
-zx.load_tap(a.tap)
+if a.m128:
+    zx.insert_tape(a.tap)
+    zx.hold('ENTER', 3)                                 # the menu's first line: Tape Loader
+    zx.run(50)
+else:
+    zx.load_tap(a.tap)
 t0 = zx.lib.zx_tstates(zx.z)
 limit = int(minutes * 60 * zx.clock)
 done = False
@@ -92,7 +120,11 @@ keys = list(open(a.keys, 'rb').read().decode('latin-1')) if a.keys else []
 while keys and zx.lib.zx_tstates(zx.z) - t0 < limit:
     if not type_key(keys.pop(0)):
         break
-while zx.lib.zx_tstates(zx.z) - t0 < limit:
+while a.m128 and zx.lib.zx_tstates(zx.z) - t0 < limit:
+    if done128():
+        done = True
+        break
+while not a.m128 and zx.lib.zx_tstates(zx.z) - t0 < limit:
     st = state(frames=250)
     if st == 'ask':                                     # the keys have run out: cursor down, STOP
         zx.keystroke('DOWN')
@@ -114,7 +146,8 @@ sys.stdout.write(transcript.answer(zx.printed()))        # without the text prin
 if not done:
     sys.stderr.write(f'\nzxrun: still running after {minutes:g} minutes of Spectrum time (--minutes N for longer)\n')
     sys.exit(2)
-report = zx.report()
+report = zx.report() if not a.m128 else {0xFF: '0 OK', 8: '9 STOP statement'}.get(
+    zx.peek(ERR_NR), f'report {zx.peek(ERR_NR) + 1} (ERR_NR)')
 if report.startswith('9 STOP statement'):               # a failure: its words are the output's last line
     sys.exit(1)
 if not report.startswith('0 OK'):                       # a program goes back to BASIC with RET (0 OK), or after a

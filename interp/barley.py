@@ -381,11 +381,15 @@ class Parser:
         if self.at(':'):
             self.next()
             ty = self.type_()
+        banked = False
+        if ty is not None and self.at('banked', 'name'):      # a word only here, so banked stays a name elsewhere
+            self.next()
+            banked = True
         e = None
         if self.at('='):
             self.next()
             e = self.expr()
-        return N('var', line, name=name, tyx=ty, e=e)
+        return N('var', line, name=name, tyx=ty, e=e, banked=banked)
 
     def record(self):
         line = self.expect('record').line
@@ -786,6 +790,7 @@ ORDINALS = ('first', 'second', 'third', 'fourth', 'fifth')
 class Var:
     def __init__(self, name, ty, where, const=False, loop=False, cval=None):
         self.name, self.ty, self.where, self.const, self.loop, self.cval = name, ty, where, const, loop, cval
+        self.banked = False                         # a global array kept in a 128's banks (z80gen: the window)
 
 
 SCREEN_FUNCS = {                                   # the Spectrum's screen and sound (z80/zxgfx.py is their meaning)
@@ -1030,6 +1035,12 @@ class Checker:
                 if d.name in self.globals:
                     raise BarleyError(f'{d.name} is defined twice', d.line)
                 self.globals[d.name] = Var(d.name, d.ty, 'global')
+                if getattr(d, 'banked', False):
+                    if not (isinstance(d.ty, Gen) and d.ty.kind == 'array') or d.e is not None:
+                        raise BarleyError('banked is for a global array', d.line)
+                    if d.ty.args[0] not in (BYTE, WORD, INT, BOOL):
+                        raise BarleyError("a banked array's elements are one or two bytes", d.line)
+                    self.globals[d.name].banked = True
         if 'main' not in self.funcs:
             raise BarleyError('there is no func main()')
         for d in self.decls:
@@ -1042,6 +1053,7 @@ class Checker:
                 self.block(d.body)
                 self.scopes = []
         self.tables_unchanged()
+        self.banked_uses()
         if 'frame' in self.funcs:
             self.frame_rules(self.funcs['frame'])
         self.reachable = self.reach()
@@ -1178,6 +1190,33 @@ class Checker:
                     pname = c.func.params[j][0]
                     raise BarleyError(f"{a.name} is a constant table, and {c.func.name}() may change its {pname}",
                                       c.line)
+
+    def banked_uses(self):
+        """a banked array can only be indexed (a[i], read, written or added to) or asked its .len: anything else
+        (passed, walked with for, sorted) would see an ordinary array's address, and on a 128 there isn't one"""
+        allowed = set()
+
+        def walk(x):
+            if isinstance(x, (list, tuple)):
+                for y in x:
+                    yield from walk(y)
+            elif isinstance(x, N):
+                yield x
+                for k, v in x.__dict__.items():
+                    if k not in ('func', 'var', 'ty', 'record', 'cast', 'opnode', 'cval'):
+                        yield from walk(v)
+
+        roots = [d.body for d in self.decls if d.k == 'func'] + [d.e for d in self.decls if d.k == 'var']
+        every = [x for r in roots for x in walk(r)]
+        for x in every:
+            if x.k == 'index' and x.obj.k == 'name':
+                allowed.add(id(x.obj))
+            elif x.k == 'dot' and x.name == 'len' and x.args is None and x.obj.k == 'name':
+                allowed.add(id(x.obj))
+        banked = {n for n, v in self.globals.items() if v.banked}     # a local can't take a global's name
+        for x in every:
+            if x.k == 'name' and x.name in banked and id(x) not in allowed:
+                raise BarleyError('a banked array can only be indexed or asked its .len', x.line)
 
     # -- what this target can reach
     def walk_live(self, x, visit):
@@ -1322,6 +1361,8 @@ class Checker:
     def stmt(self, s):
         k = s.k
         if k == 'var':
+            if getattr(s, 'banked', False):
+                raise BarleyError('banked is for a global array', s.line)
             s.ty = self.var_type(s)
             v = Var(s.name, s.ty, 'local')
             v.inferred = not s.tyx                      # var x = ...: its type is its value's

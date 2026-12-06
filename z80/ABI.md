@@ -337,6 +337,28 @@ again.
 | `bly_grid_has` | HL=grid DE=&pos | A=0/1 |
 | `bly_grid_find` | HL=grid DE=&value BC=&dest(pos) | `{v} is not on the grid` |
 
+**Banked arrays** (`bank.asm`, zx48; DESIGN.md section 5). A banked
+global array has no slot: the generator gives each one an offset in one
+64K space, in declaration order and aligned to its element size, and the
+space is banks 1, 3, 4 and 6 in that order, seen through the window at
+C000h-FFFFh. The builder lays a program that has any out below C000h.
+
+- **`bly_bank_at`**: DE = the index (already checked), HL = the array's
+  offset, B = 1 for two-byte elements, 0 for one. Returns HL = the
+  element's address in the window, with its bank paged in: an OUT to
+  7FFDh only when the bank changes, and BANKM (5B5Ch) kept true, as the
+  128's ROM expects. Clobbers AF, BC, DE.
+- **`bly_bank_init`**: called first, from `bly_program`, with the line
+  of the first banked declaration in `bly_line`. Fails with
+  `banked arrays need a 128` on a machine whose banks 1 and 3 are the
+  same memory. Else it copies the UDGs below the window and points UDG
+  (5C7Bh) at the copy, zeroes the banks used (`bly_bank_count`, from the
+  generator), and leaves the window as it found it.
+- **On the way out**, `bly_exit` puts back the BANKM and UDG that
+  `bly_bank_init` found (`bly_bank_home`, `bly_bank_udg_home`): the
+  generator DEFINEs `BLY_BANKED`, and the code is `IFDEF`ed, so a
+  program without banked arrays carries none of it.
+
 ## 7. Checks the code generator calls
 
 These live in `core` and `numbers`. Each one returns normally if all is

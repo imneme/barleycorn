@@ -46,6 +46,7 @@ def stages(quick):
          [[PY, SUITE, '--zx'], [PY, os.path.join(ROOT, 'z80', 'tests', 'zxrun_check.py')],
           [PY, os.path.join(ROOT, 'z80', 'tests', 'multi_input_check.py')],
           [PY, os.path.join(ROOT, 'z80', 'tests', 'arena_check.py')],
+          [OPY, os.path.join(ROOT, 'z80', 'tests', 'banked_check.py')],
           [PY, os.path.join(ROOT, 'z80', 'tests', 'terse_check.py'), '--zx'],
           [OPY, os.path.join(ROOT, 'z80', 'tests', 'homes_check.py')]]),
         ('fragments', "each fragment against its Python model, and the routines' blocks",

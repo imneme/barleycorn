@@ -2914,3 +2914,97 @@ func main()
 end
 --- expect
 1023 36446
+
+=== a banked array is an array: read, written, added to, asked its length, its index checked
+var w: word[5000] banked
+var b: byte[300] banked
+func main()
+  for i in 0..5000 do w[i] = word(i) * 7 end
+  w[4999] += 1
+  b[299] = 9
+  var s: long = 0
+  for i in 0..5000 do s += long(w[i]) end
+  print s; " "; w[4999]; " "; b[299]; " "; b[0]; " "; w.len; " "; b.len
+  print w[5000]
+end
+--- expect
+87482501 34994 9 0 5000 300
+index 5000 is outside 0..5000 at line 10
+
+=== banked is still a name everywhere else
+func main()
+  var banked = 3
+  print banked + 1
+end
+--- expect
+4
+
+=== banked is for a global array
+func main()
+  var a: byte[10] banked
+  print a.len
+end
+--- expect
+banked is for a global array at line 2
+
+=== banked is for an array
+var n: int banked
+func main()
+  print n
+end
+--- expect
+banked is for a global array at line 1
+
+=== a banked array's elements are one or two bytes
+var a: long[10] banked
+func main()
+  print a.len
+end
+--- expect
+a banked array's elements are one or two bytes at line 1
+
+=== a banked array can't be passed: it can only be indexed or asked its length
+var w: word[10] banked
+func total(a: word[]): long
+  var s: long = 0
+  for x in a do s += long(x) end
+  return s
+end
+func main()
+  print total(w)
+end
+--- expect
+a banked array can only be indexed or asked its .len at line 8
+
+=== a banked array can't be walked with for
+var w: word[10] banked
+func main()
+  for x in w do print x end
+end
+--- expect
+a banked array can only be indexed or asked its .len at line 3
+
+=== a banked array can't be sorted
+var w: word[10] banked
+func main()
+  w.sort()
+end
+--- expect
+a banked array can only be indexed or asked its .len at line 3
+
+=== banked arrays share one space, an array running on across the boundaries of its 16K pieces
+var pad: byte[16380] banked
+var w: word[8200] banked
+var b: bool[10] banked
+func main()
+  for i in 0..pad.len do pad[i] = byte(i % 251) end
+  for i in 0..w.len do w[i] = word(i) * 3 + 1 end
+  b[9] = true
+  var s: long = 0
+  for i in 0..pad.len do s += long(pad[i]) end
+  var t: long = 0
+  for i in 0..w.len do t += long(w[i]) end
+  print s; " "; t; " "; pad[16379]; " "; w[0]; " "; w[2]; " "; w[3]; " "; w[8199]; " "; b[9]; " "; b[8]
+end
+--- expect
+2041455 100855900 64 1 7 10 24598 true false

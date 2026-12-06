@@ -44,6 +44,9 @@ def run_zx(prog, args_in, keys=None):
     if keys is not None:
         open(os.path.join(ZBUILD, 'zx.keys'), 'w', encoding='latin-1').write(keys)
         typing = ['--keys', os.path.join(ZBUILD, 'zx.keys')]
+    src = open(os.path.join(HERE, prog), encoding='latin-1').read()
+    if re.search(r'^var \w+: \w+\[[^\]]*\] banked\b', src, re.M):     # banked arrays: a 128, from Tape Loader
+        typing += ['--128']
     try:
         r = subprocess.run([OMSEPY, ZXRUN, tap] + typing, capture_output=True, text=True, encoding='latin-1', timeout=600)
     except subprocess.TimeoutExpired:

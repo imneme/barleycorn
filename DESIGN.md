@@ -212,6 +212,8 @@ ARRAYS      T[N]: global, or local.  a[i] a.len
             a.sort().  A parameter T[] is by reference.  bit as an array's
             element packs 8 to a byte (a list or grid of bits is a byte
             a cell).  An index can be any integer type.
+            var a: T[N] banked: a global array in a 128's banks, 64K for
+            them all (one- or two-byte elements; indexed and .len only)
 
 POSITIONS   pos(r, c)  p + d  p - q  ==  p.r  p.c    dirs4 (N E S W)  dirs8
 
@@ -495,6 +497,29 @@ it, and it works on every backend, so now it says what it costs.)
 something clever with memory without being asked, and it's visible in
 the type. A bit costs about twice a byte to read, and on 48K that trade
 is usually right.
+
+**Banked arrays** (a 128): `var wires: word[24968] banked` puts a global
+array behind the window, in a 128's spare banks, rather than in the
+slots. The program itself is then laid out below C000h, and the window
+above it shows one bank at a time: banks 1, 3, 4 and 6, 64K in all,
+shared by every banked array in the order they're declared. `wires[i]`
+is read, written and added to as any array's element is, its index
+checked the same way; underneath, it pages the right bank in (only when
+that changes) and keeps BANKM true. An element is one or two bytes, so
+none straddles two banks. A banked array can only be indexed or asked
+its `.len`: passed, walked with `for` or sorted, it would hand on an
+ordinary address, and it hasn't one. In the interpreter and in C it's
+just an array, so the twin rule holds, and CP/M, which has no banks,
+builds it as one too. On a 48K the paging port does nothing, so the
+program checks at its start and stops with `banked arrays need a 128`
+rather than run wrong; on its way out it puts back the bank BASIC had in
+the window, and the UDGs, which it keeps below the window while it runs.
+The banks are the ones a 128's RAM disk uses (and on a +2A or +3,
++3DOS's RAM disk and disk cache), so whatever was there is overwritten.
+`frame do`'s table lives at the top of memory, in the window, so the two
+don't go together yet. It was made for a Meshy Map of 79 by 79 nodes:
+62K of wiring and counts, on a machine whose program has the 24K below
+the window.
 
 **A constant table** is an array made once, in the program itself:
 `const SCALE = int[0, 2, 4, 7, 9]`, `const NAMES = str["one", "two"]`,
@@ -915,6 +940,13 @@ C000h, so 30K inputs and a full arena both fit. One rule changes: a line
 from a banked input is copied into a buffer, and is valid until the next
 line is read. Programs that keep lines around call `keep(line)`.
 
+**Banked arrays, on a 128, today** (section 5): a 128 runs 48K tapes as
+they are, from Tape Loader, and a program with banked arrays uses the
+window. Its code, slots, arena and stack go below C000h (from 6000h,
+about 24K), the UDGs are copied down there too, and C000h-FFFFh shows
+one of banks 1, 3, 4 and 6 at a time, 64K of banked arrays in all.
+`bly tap` lays it out so, and `zxrun.py --128` runs it.
+
 **CP/M** (a `.COM`, run as `day12 input.txt`): the program at 0100h, the
 input read whole from the file named on the command line, the arena
 above it, the stack at the top of the TPA. That's 50-odd K.
@@ -1247,6 +1279,7 @@ run them on inputs made for this repository
 | `sin` `cos` `exp` / `ln` `atan` | ~140,000 / ~220,000 on a 48K; ~70,000-105,000 on CP/M | measured: `test_fp.py --costs`, `test_fpcpm.py` |
 | `tan` / `asin` `acos` / `**` | ~290,000 / ~610,000 / ~377,000 on a 48K; ~143,000 / ~120,000 / ~189,000 on CP/M | asin and acos through atan |
 | `xs[i]` on a `list[word]` | ~50 | a shift, an add, two loads (plus ~30 checked) |
+| `a[i]` on a banked array | ~170 more than a plain array's | measured on a 128 (64,000 word reads); a bank change ~80 more, counted |
 | `xs.push(v)` | ~70 | plus the capacity check |
 | `m[k]`, a `word` key that hits | ~300-500 | hash, probe, compare |
 | `h.push` / `h.pop`, 1,000 six-byte records | ~2,000 | ten levels of compare and move |
