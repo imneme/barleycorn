@@ -258,10 +258,10 @@ spectrum-minilib (`zxask.asm`).
   goes at 8000h when the least arena fits beside it, because the build
   can't know what a program will make while it runs. `--arena BYTES`
   (`bly tap`, `zx`) says, and the input moves down into contended RAM,
-  as far as 6000h, to leave that much. Without it, a program needing
-  12K beside a 20K input says arena full on the 48K; with it, it runs;
-  more than a 48K has is too big; and `--arena 0` is the old tape, byte
-  for byte.
+  as far as 6000h, to leave that much. Without it, a program needing 12K
+  beside a 20K input says arena full on the 48K; with it, it runs; more
+  than a 48K has is too big; and `--arena 0` is the old tape, byte for
+  byte.
 - **Unchecked** (`z80/tests/unchecked_check.py`, in the cpm stage):
   `--unchecked` (`bly tap`, `zx`, `cpm`) leaves the Z80's 8- and 16-bit
   indexes unchecked. A program whose indexes are good prints the same in
