@@ -124,9 +124,9 @@ Every fragment file starts with its header:
   a routine's local state sits inside that routine's block, so it's kept
   exactly when the routine is; one for state outside any routine is a
   routine of its own. (Core's `bly_line` and `bly_col` are always there,
-  so `bly_start` zeroes them itself.) Each call is `IF EXIST`, so a start whose block
-  resolve() dropped is skipped. CP/M loads the `.COM` afresh each run,
-  and the gatherer writes no `bly_lib_starts` there.
+  so `bly_start` zeroes them itself.) Each call is `IF EXIST`, so a
+  start whose block resolve() dropped is skipped. CP/M loads the `.COM`
+  afresh each run, and the gatherer writes no `bly_lib_starts` there.
 
 **A program's own fragments**, the files its `asm` clauses name, are
 read with the same parser and pasted after the library, their `needs:`

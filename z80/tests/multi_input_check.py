@@ -5,10 +5,12 @@ different sizes, the largest not the first, and the program prints each one's
 first line and how many lines it has, three runs in order, and BASIC ends with
 0 OK. Run with omse-ai's Python, or any: it goes through bly zx.
 
-And a second program, for the library's own state, which lives in its fragments, not in the slots bly_start
-zeroes: it interns each line and takes a random number, on every input, and each run must print what the
-interpreter prints for that input alone (a Fable read of the library found the intern table and the generator
-carried over from one run into the next, as a cloakroom book nothing clears).
+And a second program, for the library's own state, which lives in its
+fragments, not in the slots bly_start zeroes: it interns each line and
+takes a random number, on every input, and each run must print what the
+interpreter prints for that input alone (a Fable read of the library
+found the intern table and the generator carried over from one run into
+the next, as a cloakroom book nothing clears).
 """
 import argparse
 import os
