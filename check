@@ -95,8 +95,8 @@ unknown = [a for a in args.stages if a not in [st[0] for st in STAGES]]
 if unknown:
     ap.error(f'no stage called {", ".join(unknown)} (see check -h)')
 only = args.stages
-if args.quick:
-    STAGES = [s for s in STAGES if s[0] not in ('fuzz',)]
+if args.quick:                                  # the fuzzer is slow, so --quick leaves it out, unless it's named:
+    STAGES = [s for s in STAGES if s[0] != 'fuzz' or 'fuzz' in only]   # then it runs at its quick sizes
 
 failed = []
 for name, what, missing, cmds in STAGES:

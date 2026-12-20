@@ -1,6 +1,7 @@
 ;; provides: bly_zx_fzx bly_zx_fzx_on bly_zx_fzx_off bly_zx_fzx_at
 ;; needs: bly_putc bly_col bly_fail bly_pr_cstr bly_pr_i16
 ;; targets: zx48
+;; starts: zxf_reset
 ;; print #4: proportional text in an FZX font, through stream 4 and RST 10, as BASIC's PRINT #4 does it. The
 ;; drawing is Einar Saukas's FZX driver (FZXdriver.asm, copyright (c) 2013 Einar Saukas; "you can freely use the
 ;; FZX driver code in your programs ... or adapt this code according to your needs"), adapted; the font format is
@@ -346,3 +347,15 @@ zxf_start:
 zxf_flag: db 0                      ; P_FLAG, P_COL, P_LIN: together, in this order, as the driver's are
 zxf_col:  db 0
 zxf_lin:  db 191
+
+;; routine zxf_reset
+zxf_reset:                          ; a run's start (bly_start, on a tape of several inputs): no font picked,
+        xor a                       ; and the driver's position as it starts. zxf_made stays: the channel is
+        ld (zxf_font),a             ; made once, for every run
+        ld (zxf_font+1),a
+        ld (zxf_flag),a
+        ld (zxf_col),a
+        ld a,191
+        ld (zxf_lin),a
+        ret
+;; end zxf_reset

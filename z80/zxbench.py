@@ -78,15 +78,18 @@ def main(argv):
     names = a.names or list(PROGRAMS)
     base = json.load(open(BASE)) if os.path.exists(BASE) else {}
     res = dict(base) if save else {}
-    for n in names:
+    failed = False                              # a wrong output or a run that never started fails; SLOWER and BIGGER
+    for n in names:                             # stay words, as a baseline moves on purpose (--save)
         r = bench(n)
         b = base.get(n)
         note = ''
         if 'error' in r:
             note = r['error']
+            failed = True
         else:
             if not r['ok']:
                 note += f'  WRONG OUTPUT: {r["out"]!r}'
+                failed = True
             if b:
                 dt, dc = r['T'] / b['T'], r['code'] / b['code']
                 note += f'  {dt:6.3f}x T  {dc:6.3f}x code' + ('  SLOWER' if dt > 1.005 else '') + \
@@ -96,7 +99,8 @@ def main(argv):
     if save:
         json.dump(res, open(BASE, 'w'), indent=1, sort_keys=True)
         print('saved', BASE)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

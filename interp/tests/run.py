@@ -197,20 +197,22 @@ def semantics():
         if '\n--- expect cpm\n' in expect:
             expect, cpm_expect = expect.split('\n--- expect cpm\n')
             expect += '\n'
+        body, sec, at = [], {}, None             # the markers, in any order: each runs to the next (L23: --- keys
+        for ln in prog.split('\n'):             # used to take everything after it, a --- screen too)
+            if ln in ('--- input', '--- keys', '--- screen', '--- as cpm'):
+                at = ln[4:]
+                sec[at] = []
+            else:
+                (sec[at] if at else body).append(ln)
+        prog = '\n'.join(body)
         keys = None
-        if prog.endswith('\n--- keys'):
-            prog, keys = prog[:-len('\n--- keys')], ''
-        elif '\n--- keys\n' in prog:
-            prog, keys = prog.split('\n--- keys\n')
-            keys += '\n'
-        wants_screen = '\n--- screen' in prog
-        prog = prog.replace('\n--- screen', '')
-        as_cpm = '\n--- as cpm' in prog
-        prog = prog.replace('\n--- as cpm', '')
+        if 'keys' in sec:
+            keys = '\n'.join(sec['keys']) + ('\n' if sec['keys'] else '')
+        wants_screen = 'screen' in sec
+        as_cpm = 'as cpm' in sec
         inp = None
-        if '\n--- input\n' in prog:
-            prog, text = prog.split('\n--- input\n')
-            open(os.path.join(HERE, f'_case{RUN_ID}.in'), 'w').write(text + '\n')
+        if 'input' in sec:
+            open(os.path.join(HERE, f'_case{RUN_ID}.in'), 'w').write('\n'.join(sec['input']) + '\n')
             inp = f'_case{RUN_ID}.in'
         open(os.path.join(HERE, f'_case{RUN_ID}.bly'), 'w').write(prog)
         got = run(f'_case{RUN_ID}.bly', inp, as_cpm, keys)

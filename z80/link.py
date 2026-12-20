@@ -14,10 +14,11 @@ class Frag:
         self.path, self.name = path, os.path.basename(path)
         self.text = open(path).read()
         self.provides, self.needs, self.targets, self.uses = [], [], [], []   # uses: the program's symbols
+        self.starts = []                              # starts: what puts its own state back, at a run's start
         for line in self.text.splitlines():
             if not line.startswith(';;'):
                 break
-            keys = list(re.finditer(r'\b(provides|needs|targets|uses):', line))     # one a line, or several, as
+            keys = list(re.finditer(r'\b(provides|needs|targets|uses|starts):', line))  # one a line, or several, as
             for k, m in enumerate(keys):                                            # DESIGN.md's example has
                 if k == 0 and line[2:m.start()].strip():
                     break                                     # a line of prose that mentions a key: not a header
@@ -153,4 +154,10 @@ def gather(symbols, target, lib=LIB):
             todo += f.needs
     chosen.sort(key=lambda f: f.name)
     text = '\n'.join(f'; ---- {f.name}\n{f.text}' for f in chosen)
+    if target == 'zx48':                        # a tape of several inputs runs the program again without loading it
+        text += ('\n; ---- each fragment\'s own state as a fresh load has it, at a run\'s start (ABI.md, section 3)\n'
+                 'bly_lib_starts:\n')          # again; each start is called only if resolve() kept it (IF EXIST: a
+        for s in [s for f in chosen for s in f.starts]:                # label above, so every pass agrees)
+            text += f'    IF EXIST {s}\n        call {s}\n    ENDIF\n'
+        text += '        ret\n'
     return chosen, text

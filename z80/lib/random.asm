@@ -1,4 +1,6 @@
 ;; provides: bly_rand16 bly_random_u16 bly_random_i16 bly_random_q bly_randomize_q bly_random_none
+;; provides: bly_rand16_reset
+;; starts: bly_rand16_reset
 ;; needs: bly_pr_cstr bly_pr_i16 bly_pr_i64 bly_fail
 ;; targets: cpm zx48 test
 ;; bly_rand16       out: HL = the next 16 bits                                             clobbers: AF BC DE HL
@@ -52,6 +54,13 @@ bly_rand16:
         ret
 .s:     dd 48300000h
 .h:     dw 0
+bly_rand16_reset:                   ; a run's start (bly_start, on a tape of several inputs): the generator as a
+        ld hl,0                     ; fresh load has it, .s and .h above, so each run's numbers are the first's
+        ld (bly_rand16.s),hl
+        ld (bly_rand16.h),hl
+        ld hl,4830h
+        ld (bly_rand16.s+2),hl
+        ret
 ;; end bly_rand16
 
 ;; routine bly_random_i16 (brings bly_random_none)

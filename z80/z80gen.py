@@ -620,10 +620,10 @@ class Gen:
             out.append('        ld hl,bly_file_names')
             out.append('        ld (bly_files),hl')
             self.calls.add('bly_files')
-        out.append('        call bly_init_globals')
-        if self.uses_input:
-            out.append('        call bly_split_input')
+        if self.uses_input:                             # the input first, as ABI.md says and the interpreter does,
+            out.append('        call bly_split_input')  # so a global's first value can read it
             self.calls.add('bly_split_input')
+        out.append('        call bly_init_globals')
         out.append('        call f_main')
         out.append('bly_main_end:')                     # stop comes here too, from wherever it is
         out.append('        ld hl,0')
@@ -2874,11 +2874,11 @@ class Gen:
             ptr = self.locate_ptr(e.obj)
             return ((lambda: (ptr(), self.add_hl(off), self.get_ptr(ft))[-1]),
                     (lambda v: (ptr(), self.add_hl(off), self.put_ptr(None, v, ft))))
-        ptr = self.locate_ptr(e)
         if e.k == 'index' and e.obj.ty.kind == 'array' and e.obj.ty.args[0] is B.BIT:
-            i = self.ex(e.idx[0])
-            return ((lambda: (self.bit_ptr(e.obj, i, line), self.bit_read())[-1]),
+            i = self.ex(e.idx[0])                       # before locate_ptr, which would evaluate the index again:
+            return ((lambda: (self.bit_ptr(e.obj, i, line), self.bit_read())[-1]),     # bits[next()] = x once
                     (lambda v: (self.bit_ptr(e.obj, i, line), self.bit_write(v))))
+        ptr = self.locate_ptr(e)
         if e.k == 'index' and e.obj.ty.kind == 'map':
             obj, key = self._last_map
             et = e.obj.ty.args[1]

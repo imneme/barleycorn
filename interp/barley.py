@@ -200,6 +200,8 @@ def unescape(body, line):
             continue
         e = body[i + 1]
         if e == 'x':
+            if not re.fullmatch(r'[0-9A-Fa-f]{2}', body[i + 2:i + 4]):
+                raise BarleyError('\\x wants two hex digits after it, as \\x41', line)
             out.append(int(body[i + 2:i + 4], 16))
             i += 4
         elif e in ESCAPES:
@@ -247,6 +249,8 @@ def lex(src, file=0):
         elif kind == 'num':
             toks.append(Tok('num', int(text), line))
         elif kind == 'float':
+            if math.isinf(float(text)):
+                raise BarleyError(f"{text} doesn't fit in a float", base | line)
             toks.append(Tok('float', float(text), line))
         elif kind == 'char':
             b = unescape(text[1:-1], base | line)
@@ -499,13 +503,18 @@ class Parser:
                 self.next()
                 arms = [(self.expr(), self.then_block())]
                 else_ = []
+                had_else = False
                 while True:
+                    if self.at('elif', 'kw') or self.at('else', 'kw'):
+                        if had_else:                    # a second else, or an elif after it, would be lost
+                            raise BarleyError('an if has one else, after its elifs', self.t.line)
                     if self.at('elif', 'kw'):
                         self.next()
                         arms.append((self.expr(), self.then_block()))
                     elif self.at('else', 'kw'):
                         self.next()
                         else_ = self.block()
+                        had_else = True
                     else:
                         break
                 self.expect('end')
@@ -644,6 +653,8 @@ class Parser:
         if self.t.kind == 'op' and self.t.val in ('=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='):
             raise BarleyError(f'a print takes the rest of its line, so this {self.t.val} is part of it: put the '
                               f'assignment on a line of its own', self.t.line)
+        if self.t.kind not in ('nl', 'eof') and not (self.t.kind == 'kw' and self.t.val in BLOCK_END):
+            raise BarleyError("print's items are joined with ; or ,", self.t.line)    # not the next statement
         if self.t.kind == 'nl':
             self.next()
         return N('print', line, items=items, newline=newline, stream=stream)
@@ -987,7 +998,14 @@ class Checker:
                 self.records[d.name] = RecordT(d.name)
         for d in self.decls:
             if d.k == 'record':
-                self.records[d.name].set_fields([(f, self.ty(tx)) for f, tx in d.fields])
+                fields = [(f, self.ty(tx)) for f, tx in d.fields]
+                for k, (f, ft) in enumerate(fields):
+                    if f in [g for g, _ in fields[:k]]:
+                        raise BarleyError(f'record {d.name} has two fields called {f}', d.line)
+                    if isinstance(ft, Gen) and ft.kind == 'array':
+                        raise BarleyError("a record's field can't be an array: a record is a value, and copies whole",
+                                          d.line)
+                self.records[d.name].set_fields(fields)
             elif d.k == 'func':
                 if d.name in self.funcs:
                     raise BarleyError('there can be one frame do ... end' if d.name == 'frame' and
@@ -995,8 +1013,21 @@ class Checker:
                 if d.name == 'frame' and not getattr(d, 'frame', False):
                     raise BarleyError('frame is the block run every frame: frame do ... end, not a func', d.line)
                 d.ptys = [self.ty(tx) for _, tx in d.params]
+                if BIT in d.ptys:
+                    raise BarleyError('bit is an element type: a bit parameter is a bool', d.line)
                 d.rty = self.ty(d.retx) if d.retx else VOID
+                if isinstance(d.rty, Gen) and d.rty.kind == 'array':
+                    raise BarleyError("a function can't give back an array: pass one in as a T[] parameter", d.line)
                 self.funcs[d.name] = d
+        def inside(r, seen):                            # the records r holds by value, all the way down
+            for _, ft in r.fields:
+                if isinstance(ft, RecordT) and ft not in seen:
+                    seen.add(ft)
+                    inside(ft, seen)
+            return seen
+        for d in self.decls:
+            if d.k == 'record' and self.records[d.name] in inside(self.records[d.name], set()):
+                raise BarleyError(f'record {d.name} contains itself, so it would never end', d.line)
         for d in self.decls:
             if d.k in ('const', 'var', 'func', 'record'):
                 self.not_a_kind(d.name, d.line)
@@ -1452,6 +1483,9 @@ class Checker:
                     elif t is VOID and e.k in ('call', 'method') and (kind, e) != s.items[0]:
                         raise BarleyError(f"print can't show a void: a print takes the rest of its line, so this "
                                           f"call is one of its items: put it on a line of its own", e.line)
+                    elif t is LINES:
+                        raise BarleyError("print can't show lines(): walk them with for, or take one with .next()",
+                                          e.line)
                     elif t is VOID or isinstance(t, Gen):
                         raise BarleyError(f"print can't show {article(t)}", e.line)
         else:
@@ -1899,8 +1933,8 @@ class Checker:
                 return {'add': ([el], VOID), 'del': ([el], VOID), 'clear': ([], VOID)}.get(name)
             if ot.kind == 'map':
                 return {'get': ([el, ot.args[1]], ot.args[1]), 'del': ([el], VOID), 'clear': ([], VOID)}.get(name)
-            if ot.kind == 'grid':
-                return {'has': ([POS], BOOL), 'find': ([el], POS)}.get(name)
+            if ot.kind == 'grid':                       # a grid of bits holds bools, as its indexing says (L8)
+                return {'has': ([POS], BOOL), 'find': ([BOOL if el is BIT else el], POS)}.get(name)
         return None
 
     def x_new(self, e):
@@ -1912,7 +1946,7 @@ class Checker:
                 self.index_int(a)
             if len(e.args) == 3:
                 self.expr(e.args[2])
-                self.coerce(e.args[2], t.args[0])
+                self.coerce(e.args[2], BOOL if t.args[0] is BIT else t.args[0])
         else:
             if len(e.args) != 1:
                 raise BarleyError(f'{e.kind}[...](capacity)', e.line)

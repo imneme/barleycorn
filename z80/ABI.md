@@ -115,6 +115,18 @@ Every fragment file starts with its header:
   live inside the fragment.
 - `provides:`, `needs:` and `targets:` may share a line, as DESIGN.md's
   example has them.
+- `starts:` the routine that puts the fragment's own state back as a
+  fresh load has it (the intern table, the generator, print's column).
+  On the 48K a tape of several inputs runs the program again without
+  loading it again, and `bly_start` zeroes only the program's slots, so
+  the gatherer writes `bly_lib_starts`, which calls each kept fragment's
+  start, and `bly_start` calls that first. A start that reads or writes
+  a routine's local state sits inside that routine's block, so it's kept
+  exactly when the routine is; one for state outside any routine is a
+  routine of its own. (Core's `bly_line` and `bly_col` are always there,
+  so `bly_start` zeroes them itself.) Each call is `IF EXIST`, so a start whose block
+  resolve() dropped is skipped. CP/M loads the `.COM` afresh each run,
+  and the gatherer writes no `bly_lib_starts` there.
 
 **A program's own fragments**, the files its `asm` clauses name, are
 read with the same parser and pasted after the library, their `needs:`

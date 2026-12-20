@@ -3080,3 +3080,150 @@ func main()
 end
 --- expect
 0 5
+
+=== a bit array's element is found once: bits[next()] = x calls next once (the Z80 called it twice and wrote the second; the compiler guide's A1)
+var n = 0
+var bits: bit[8]
+func next(): int
+  n += 1
+  return n
+end
+func main()
+  bits[next()] = true
+  print n; " "; bits[1]; " "; bits[2]
+end
+--- expect
+1 true false
+
+=== a global's first value can read the input: it's split before the globals are made (the Z80 made them first; the compiler guide's A2)
+var first = lines().next()
+func main()
+  print first
+end
+--- input
+hello
+world
+--- expect
+hello
+
+=== a bit parameter is a bool, as a bit variable is: bit is an element type (L7; it was "b is not defined")
+func f(b: bit)
+  print b
+end
+func main()
+  f(true)
+end
+--- expect
+bit is an element type: a bit parameter is a bool at line 1
+
+=== a record has each field once (L7: the second one won)
+record R  a: int; a: int  end
+func main()
+  var r = R(1, 2)
+  print r.a
+end
+--- expect
+record R has two fields called a at line 1
+
+=== a record can't contain itself, by value (L7: it was a RecursionError)
+record Node  v: int; next: Node  end
+func main()
+  var n: Node
+  print n.v
+end
+--- expect
+record Node contains itself, so it would never end at line 1
+
+=== print can't show lines() (L7: it showed a Python object)
+func main()
+  print lines()
+end
+--- expect
+print can't show lines(): walk them with for, or take one with .next() at line 2
+
+=== a print's items are joined with ; or ,: what follows an item isn't the next statement (L9: the pop ran silently)
+func main()
+  var xs = list[int](4)
+  xs.push(5)
+  print "n=" xs.pop()
+  print xs.len
+end
+--- expect
+print's items are joined with ; or , at line 4
+
+=== \x wants two hex digits (L10: it was a ValueError)
+func main()
+  print "a\xZZb"
+end
+--- expect
+\x wants two hex digits after it, as \x41 at line 2
+
+=== a float literal has to fit in a float (L11: 1e999 was inf, and not C)
+func main()
+  var f = 1e999
+  print f
+end
+--- expect
+1e999 doesn't fit in a float at line 2
+
+=== an if has one else, after its elifs (L12: a second else replaced the first)
+func main()
+  var x = 1
+  if x == 1 then
+    print "one"
+  else
+    print "two"
+  else
+    print "three"
+  end
+end
+--- expect
+an if has one else, after its elifs at line 7
+
+=== a grid of bits holds bools: it takes a bool to fill it and to find (L8: both said "a bool where a bit is needed")
+func main()
+  var g = grid[bit](2, 3, true)
+  g[1, 2] = false
+  print g[0, 0]; " "; g[1, 2]; " "; g.find(false)
+end
+--- expect
+true false (1, 2)
+
+=== a record's fields can have any name, short and long and int among them (L13: each was a C compile error)
+record Move  short: bool; long: int  end
+func main()
+  var m = Move(true, 5)
+  m.long += 1
+  print m.short; " "; m.long; " "; m
+end
+--- expect
+true 6 Move(true, 6)
+
+=== a case's markers can come in any order: here --- keys comes before --- input (L23: keys took everything after it)
+func main()
+  var name = ask("Name? ")
+  for line in lines() do
+    print name; ":"; line
+  end
+end
+--- keys
+Fern
+--- input
+a
+b
+--- expect
+Fern:a
+Fern:b
+--- expect cpm
+Name? Fern
+Fern:a
+Fern:b
+
+=== a five-digit exponent in s.float() doesn't wrap: too big is too big and too small is 0 (CP/M read "1e65540" as 10000; the library guide's A1)
+func main()
+  print "1e-65540".float(); " "; "7e0003".float()
+  print "1e65540".float()
+end
+--- expect
+0 7000
+1e65540 doesn't fit in a float at line 3

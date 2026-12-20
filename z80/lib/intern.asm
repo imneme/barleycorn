@@ -1,4 +1,5 @@
-;; provides: bly_intern bly_name
+;; provides: bly_intern bly_name bly_intern_reset
+;; starts: bly_intern_reset
 ;; needs: bly_alloc bly_alloc_raw bly_pr_cstr bly_pr_u16 bly_fail_end
 ;; targets: cpm zx48 test
 ;; bly_intern  in: HL=&str        out: HL = its number: 0, 1, 2... in order of first sight   fails: arena full   clobbers: AF BC DE HL
@@ -281,6 +282,14 @@ bly_intern:
 .mask:  dw 0
 .cap:   dw 0
 .count: dw 0
+bly_intern_reset:                   ; a run's start (bly_start, on a tape of several inputs): no table yet. The
+        ld hl,0                     ; last run's would point into an arena this run reuses
+        ld (bly_intern.names),hl
+        ld (bly_intern.slots),hl
+        ld (bly_intern.mask),hl
+        ld (bly_intern.cap),hl
+        ld (bly_intern.count),hl
+        ret
 ;; end bly_intern
 
 ;; routine bly_name (brings bly_intern)

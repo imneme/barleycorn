@@ -33,6 +33,12 @@ LIMITS = {B.BYTE: ('0', '255'), B.WORD: ('0', '65535'), B.DWORD: ('0', 'UINT32_M
           B.LONG: ('INT32_MIN', 'INT32_MAX'), B.QUAD: ('INT64_MIN', 'INT64_MAX')}
 
 
+
+def fld(rt, f):
+    """a record field's C name: m_ in front, as every other name has a prefix, so a field called short or long or
+    int is C too (L13); pos's r and c are barley.h's own struct's"""
+    return f if rt is B.POS else 'm_' + f
+
 class CGenError(Exception):
     pass
 
@@ -280,13 +286,14 @@ class Gen:
 
     def record_decl(self, rt):
         n = 'R_' + rt.name
-        fields = ' '.join(f'{self.ctype(ft)} {f};' for f, ft in rt.fields)
-        cmp_body = ''.join(f'    if ((c = bly_cmp_{self.kind(ft)}(a.{f}, b.{f}))) return c;\n' for f, ft in rt.fields)
+        fields = ' '.join(f'{self.ctype(ft)} {fld(rt, f)};' for f, ft in rt.fields)
+        cmp_body = ''.join(f'    if ((c = bly_cmp_{self.kind(ft)}(a.{fld(rt, f)}, b.{fld(rt, f)}))) return c;\n'
+                           for f, ft in rt.fields)
         pr_body = '    bly_pr_cstr("' + rt.name + '(");\n'
         for i, (f, ft) in enumerate(rt.fields):
             if i:
                 pr_body += '    bly_pr_cstr(", ");\n'
-            pr_body += f'    bly_pr_{self.kind(ft)}(v.{f});\n'
+            pr_body += f'    bly_pr_{self.kind(ft)}(v.{fld(rt, f)});\n'
         pr_body += '    bly_pr_cstr(")");\n'
         return (f'typedef struct {n} {{ {fields} }} {n};\n'
                 f'static inline int bly_cmp_{n}({n} a, {n} b) {{\n    int c;\n{cmp_body}    return 0;\n}}\n'
@@ -522,7 +529,7 @@ class Gen:
                         lambda v: self.emit(f'{g}_set({obj}, {r}, {c}, {v}, {line});'))
         if e.k == 'dot':
             rd_base, wr_base, ref = self.locate_ref(e.obj)
-            f = e.name
+            f = fld(e.obj.ty, e.name)
 
             def rd():
                 return self.temp(self.ctype(e.ty), f'{ref()}.{f}')
@@ -561,7 +568,7 @@ class Gen:
                 return None, None, (lambda: f'(*{g}_ref({obj}, {r}, {c}, {line}))')
         if e.k == 'dot':
             _, _, ref = self.locate_ref(e.obj)
-            return None, None, (lambda: f'{ref()}.{e.name}')
+            return None, None, (lambda: f'{ref()}.{fld(e.obj.ty, e.name)}')
         raise CGenError(f"can't assign through {e.k}")
 
     def assign(self, s):
@@ -821,7 +828,7 @@ class Gen:
                 return self.temp('u16', f'(u16)({n})')
             obj = self.ex(e.obj)
             if isinstance(ot, B.RecordT):
-                return self.temp(self.ctype(e.ty), f'{obj}.{name}')
+                return self.temp(self.ctype(e.ty), f'{obj}.{fld(ot, name)}')
             if name == 'len':
                 if ot is B.STR:
                     return self.temp('u16', f'{obj}.n')

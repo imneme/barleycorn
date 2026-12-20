@@ -1,7 +1,7 @@
 ;; provides: bly_putc bly_exit bly_failed bly_terse bly_start bly_text bly_tlen bly_basic_sp bly_zx_cls bly_zx_at bly_zx_key bly_zx_ticks bly_zx_pause
 ;; provides: bly_inputs_left
-;; needs: bly_atop bly_alimit bly_fail bly_pr_cstr bly_pr_i16 bly_out bly_col
-;; uses: bly_program bly_bss bly_bss_end bly_input_at
+;; needs: bly_atop bly_alimit bly_fail bly_pr_cstr bly_pr_i16 bly_out bly_col bly_line
+;; uses: bly_program bly_bss bly_bss_end bly_input_at bly_lib_starts
 ;; targets: zx48
 ;; The 48K Spectrum, called from BASIC by RANDOMIZE USR. Code lives high (the builder puts it flush under the UDGs),
 ;; the slots just beneath it, our stack beneath those; the input is a tape block at 8000h (a length word, then the
@@ -40,6 +40,10 @@ bly_basic_sp: dw 0
 bly_start:
         xor a
         ld (zxp_failed),a           ; RUN again after a failure: this run hasn't failed
+        call bly_lib_starts         ; and the library's own state as a fresh load has it (the next input's run)
+        ld hl,0
+        ld (bly_line),hl            ; core's too: no line yet, and print at column 0, as the last run may have
+        ld (bly_col),hl             ; ended mid-line
         ld (bly_basic_sp),sp
         ld sp,bly_bss               ; our stack grows down beneath the slots
         ld hl,bly_bss

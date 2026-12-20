@@ -607,6 +607,10 @@ bly_str_float:
         jr nc,.noexp
         ld de,0                     ; DE = the exponent, held at 10000 at most
 .el:    push hl
+        ld hl,999                   ; past 999 already: ten times it is past 10000, so it's 10000 (asked before
+        or a                        ; the multiply, which could wrap: 1e65536 read as 1). A, the digit, is kept
+        sbc hl,de
+        jr c,.esat
         ld h,d
         ld l,e
         add hl,hl
@@ -618,9 +622,8 @@ bly_str_float:
         add hl,de
         ex de,hl
         pop hl
-        ld a,d                      ; past 10000: stays 10000
-        cp 27h
-        jr c,.ek
+        jr .ek
+.esat:  pop hl
         ld de,10000
 .ek:    inc hl
         call .used
