@@ -54,6 +54,9 @@ bly_rand16:
         ret
 .s:     dd 48300000h
 .h:     dw 0
+;; end bly_rand16
+
+;; routine bly_rand16_reset (brings bly_rand16)
 bly_rand16_reset:                   ; a run's start (bly_start, on a tape of several inputs): the generator as a
         ld hl,0                     ; fresh load has it, .s and .h above, so each run's numbers are the first's
         ld (bly_rand16.s),hl
@@ -61,7 +64,7 @@ bly_rand16_reset:                   ; a run's start (bly_start, on a tape of sev
         ld hl,4830h
         ld (bly_rand16.s+2),hl
         ret
-;; end bly_rand16
+;; end bly_rand16_reset
 
 ;; routine bly_random_i16 (brings bly_random_none)
 bly_random_i16:                     ; HL = n, an int: none of 0 or less

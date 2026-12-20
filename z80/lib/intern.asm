@@ -282,6 +282,9 @@ bly_intern:
 .mask:  dw 0
 .cap:   dw 0
 .count: dw 0
+;; end bly_intern
+
+;; routine bly_intern_reset (brings bly_intern)
 bly_intern_reset:                   ; a run's start (bly_start, on a tape of several inputs): no table yet. The
         ld hl,0                     ; last run's would point into an arena this run reuses
         ld (bly_intern.names),hl
@@ -290,7 +293,7 @@ bly_intern_reset:                   ; a run's start (bly_start, on a tape of sev
         ld (bly_intern.cap),hl
         ld (bly_intern.count),hl
         ret
-;; end bly_intern
+;; end bly_intern_reset
 
 ;; routine bly_name (brings bly_intern)
 bly_name:

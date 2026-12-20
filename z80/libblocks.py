@@ -47,7 +47,7 @@ LIB = os.path.join(HERE, 'lib')
 TOOL_READ = {'bly_inputs_left'}                     # zxbuild.py pokes the count of inputs still to load into it
 LABEL = re.compile(r'^([A-Za-z_]\w*):')             # a global label: at the start of the line, not .local
 LOCAL = re.compile(r'^\.\w+:')
-DATA = {'db', 'dw', 'ds', 'defb', 'defw', 'defs', 'defm', 'dm', 'byte', 'word', 'block'}
+DATA = {'db', 'dw', 'dd', 'ds', 'defb', 'defw', 'defd', 'defs', 'defm', 'dm', 'byte', 'word', 'dword', 'block'}
 ENDS = {'ret', 'reti', 'retn'}
 
 

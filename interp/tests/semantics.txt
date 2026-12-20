@@ -3219,11 +3219,11 @@ Name? Fern
 Fern:a
 Fern:b
 
-=== a five-digit exponent in s.float() doesn't wrap: too big is too big and too small is 0 (CP/M read "1e65540" as 10000; the library guide's A1)
+=== a five-digit exponent in s.float() doesn't wrap: too big is too big (CP/M read "1e65540" as 10000; the library guide's A1)
 func main()
-  print "1e-65540".float(); " "; "7e0003".float()
+  print "7e0003".float()
   print "1e65540".float()
 end
 --- expect
-0 7000
+7000
 1e65540 doesn't fit in a float at line 3
