@@ -3008,3 +3008,75 @@ func main()
 end
 --- expect
 2041455 100855900 64 1 7 10 24598 true false
+
+=== break is for inside a loop: in a function called from one, it would have broken the caller's (a Fable read of the code found it, L4)
+func f()
+  break
+end
+func main()
+  for i in 0..3 do
+    f()
+    print i
+  end
+end
+--- expect
+break is for inside a loop at line 2
+
+=== continue is for inside a loop too
+func main()
+  continue
+end
+--- expect
+continue is for inside a loop at line 2
+
+=== a method's arguments can't be left out: only s.int() has an optional one (L5)
+func main()
+  for w in "a,b".split() do print w end
+end
+--- expect
+.split() takes 1 argument at line 2
+
+=== a map's get needs its default
+func main()
+  var m = map[int, int](4)
+  m[1] = 2
+  print m.get(1)
+end
+--- expect
+.get() takes 2 arguments at line 4
+
+=== main takes no parameters (L6)
+func main(n: int)
+  print n
+end
+--- expect
+main takes no parameters at line 1
+
+=== main gives back nothing
+func main(): int
+  return 1
+end
+--- expect
+main gives back nothing at line 1
+
+=== a var can't start as a whole array: it would be the same array in one backend and a blank one in another (L1)
+func main()
+  var a: int[2]
+  var b = a
+  b[0] = 9
+  print a[0]
+end
+--- expect
+a whole array can't be assigned; assign its elements at line 3
+
+=== every global has a value from the start: one read before its turn reads zero, everywhere (L3)
+var a = f()
+var b: int = 5
+func f(): int
+  return b
+end
+func main()
+  print a; " "; b
+end
+--- expect
+0 5

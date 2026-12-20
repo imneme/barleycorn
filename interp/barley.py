@@ -1043,6 +1043,10 @@ class Checker:
                     self.globals[d.name].banked = True
         if 'main' not in self.funcs:
             raise BarleyError('there is no func main()')
+        if self.funcs['main'].params:
+            raise BarleyError('main takes no parameters', self.funcs['main'].line)
+        if self.funcs['main'].retx is not None:
+            raise BarleyError('main gives back nothing', self.funcs['main'].line)
         for d in self.decls:
             if d.k == 'func':
                 self.func = d
@@ -1050,6 +1054,7 @@ class Checker:
                 for (pname, _), pty in zip(d.params, d.ptys):
                     if is_int(pty) or pty in (BOOL, STR, FLOAT) or isinstance(pty, RecordT) or isinstance(pty, Gen):
                         self.declare(Var(pname, pty, 'local'), d.line)
+                self.loops = 0                                  # how many loops a statement is inside
                 self.block(d.body)
                 self.scopes = []
         self.tables_unchanged()
@@ -1336,6 +1341,8 @@ class Checker:
             if isinstance(t, Gen) and t.kind == 'array' and t.n is None:
                 raise BarleyError('an array variable needs a size: T[N]', d.line)
             if d.e is not None:
+                if isinstance(t, Gen) and t.kind == 'array':
+                    raise BarleyError('a whole array can\'t be assigned; assign its elements', d.line)
                 self.coerce(d.e, t)
             elif isinstance(t, Gen) and t.kind != 'array':
                 raise BarleyError(f'a {t.kind} needs making, with its capacity: {t.kind}[...](n)', d.line)
@@ -1349,6 +1356,8 @@ class Checker:
             raise BarleyError('that has no value', d.line)
         if isinstance(t, Gen) and t.kind in ('iter', 'range'):
             raise BarleyError('split(), ints() and ranges are walked by for, directly', d.line)
+        if isinstance(t, Gen) and t.kind == 'array':
+            raise BarleyError('a whole array can\'t be assigned; assign its elements', d.line)
         return t
 
     # -- statements
@@ -1382,9 +1391,13 @@ class Checker:
             self.block(s.else_)
         elif k == 'while':
             self.want_bool(s.cond)
+            self.loops += 1
             self.block(s.body)
+            self.loops -= 1
         elif k == 'for':
+            self.loops += 1
             self.for_(s)
+            self.loops -= 1
         elif k == 'case':
             t = self.expr(s.e)
             if t is FLEX:
@@ -1399,7 +1412,10 @@ class Checker:
                     self.coerce(v, t)
                 self.block(body)
             self.block(s.else_)
-        elif k in ('break', 'continue', 'stop'):
+        elif k in ('break', 'continue'):
+            if not self.loops:                          # in a function called from a loop, it would break the caller's
+                raise BarleyError(f'{k} is for inside a loop', s.line)
+        elif k == 'stop':
             pass
         elif k == 'return':
             rty = self.func.rty
@@ -1843,7 +1859,7 @@ class Checker:
             raise BarleyError('sort needs elements with an order: numbers, strs, positions, or records of them',
                               e.line)
         params, ret = sig
-        if len(args) != len(params) and not (name in ('int', 'split', 'find', 'starts', 'get') and len(args) <= len(params)):
+        if len(args) != len(params) and not (name == 'int' and len(args) <= len(params)):
             raise BarleyError(f'.{name}() takes {len(params)} argument{"s" * (len(params) != 1)}', e.line)
         for a, p in zip(args, params):
             self.expr(a)
@@ -2257,9 +2273,12 @@ class Interp:
 
     def run(self):
         try:
+            for d in self.ck.decls:                     # every global has its zero first, as C's statics and the
+                if d.k == 'var':                        # Z80's slots do, so one read before its turn reads zero
+                    self.globals[d.name] = zero(d.ty)
             for d in self.ck.decls:
-                if d.k == 'var':
-                    self.globals[d.name] = self.ev(d.e, {}) if d.e is not None else zero(d.ty)
+                if d.k == 'var' and d.e is not None:
+                    self.globals[d.name] = self.ev(d.e, {})
             self.call(self.ck.funcs['main'], [])
         except Stop:
             pass
